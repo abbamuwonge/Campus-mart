@@ -417,13 +417,12 @@ The deployed API documentation can be accessed here:
 
 | Resource | Description |
 |---|---|
-| `docs/CampusMart_System_Analysis_and_Design_Document.pdf` | System analysis and design document |
-| `docs/ERD.png` | Entity Relationship Diagram |
-| `docs/` API documentation | API endpoints and documentation |
-| `docs/screenshots/` | Application screenshots |
-| `backend/README.md` | Backend setup and running instructions |
-| `campusmart-flutter-app/setup.md` | Flutter setup and configuration instructions |
-
+| [System Analysis and Design Document](docs/CampusMart_System_Analysis_and_Design_Document.pdf) | System analysis and design document |
+| [Entity Relationship Diagram](docs/ERD.png) | Entity Relationship Diagram |
+| [API Documentation](docs/) | API endpoints and documentation |
+| [Application Screenshots](docs/screenshots/) | Application screenshots |
+| [Backend Setup Guide](backend/README.md) | Backend setup and running instructions |
+| [Flutter Setup Guide](campusmart-flutter-app/SETUP.md) | Flutter setup and configuration instructions |
 ---
 
 ## Teamwork
