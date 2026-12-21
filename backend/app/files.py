@@ -27,27 +27,37 @@ def _sniff_extension(data: bytes) -> Optional[str]:
     """Identify image type using its actual file signature."""
     if data.startswith(b"\xff\xd8\xff"):
         return ".jpg"
+
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return ".png"
+
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ".webp"
+
     return None
 
 
 def _storage_client():
     """Create an authenticated Supabase S3 client."""
+
     required = {
         "SUPABASE_URL": SUPABASE_URL,
         "SUPABASE_S3_ENDPOINT": SUPABASE_S3_ENDPOINT,
         "SUPABASE_S3_REGION": SUPABASE_S3_REGION,
         "SUPABASE_S3_ACCESS_KEY_ID": SUPABASE_S3_ACCESS_KEY_ID,
         "SUPABASE_S3_SECRET_ACCESS_KEY": SUPABASE_S3_SECRET_ACCESS_KEY,
+        "SUPABASE_BUCKET": SUPABASE_BUCKET,
     }
 
-    if any(not value for value in required.values()):
+    missing = [
+        name for name, value in required.items()
+        if not value
+    ]
+
+    if missing:
         raise HTTPException(
             status_code=503,
-            detail="Image storage is not configured",
+            detail=f"Image storage configuration missing: {', '.join(missing)}",
         )
 
     return boto3.client(
@@ -67,7 +77,10 @@ def save_image(data: bytes) -> str:
     """Validate and upload an image to Supabase Storage."""
 
     if not data:
-        raise HTTPException(status_code=400, detail="The file is empty")
+        raise HTTPException(
+            status_code=400,
+            detail="The file is empty",
+        )
 
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(
@@ -93,6 +106,7 @@ def save_image(data: bytes) -> str:
 
     try:
         client = _storage_client()
+
         client.put_object(
             Bucket=SUPABASE_BUCKET,
             Key=name,
@@ -100,13 +114,33 @@ def save_image(data: bytes) -> str:
             ContentType=content_types[extension],
             CacheControl="public, max-age=31536000",
         )
+
     except HTTPException:
         raise
-    except (BotoCoreError, ClientError):
+
+    except (BotoCoreError, ClientError) as exc:
+        print(
+            f"SUPABASE STORAGE UPLOAD ERROR: "
+            f"{type(exc).__name__}: {exc}",
+            flush=True,
+        )
+
         raise HTTPException(
             status_code=502,
             detail="Could not upload image to storage",
+        ) from exc
+
+    except Exception as exc:
+        print(
+            f"UNEXPECTED IMAGE UPLOAD ERROR: "
+            f"{type(exc).__name__}: {exc}",
+            flush=True,
         )
+
+        raise HTTPException(
+            status_code=502,
+            detail="Could not upload image to storage",
+        ) from exc
 
     return (
         f"{SUPABASE_URL}/storage/v1/object/public/"
@@ -123,9 +157,11 @@ def delete_upload(image_url: Optional[str]) -> None:
     # Support deletion of old locally stored images.
     if image_url.startswith("/uploads/"):
         try:
-            (UPLOAD_DIR / Path(image_url).name).unlink(missing_ok=True)
+            filename = Path(image_url).name
+            (UPLOAD_DIR / filename).unlink(missing_ok=True)
         except OSError:
             pass
+
         return
 
     if not SUPABASE_URL:
@@ -133,6 +169,7 @@ def delete_upload(image_url: Optional[str]) -> None:
 
     parsed = urlparse(image_url)
     expected_host = urlparse(SUPABASE_URL).netloc
+
     expected_prefix = (
         f"/storage/v1/object/public/{SUPABASE_BUCKET}/"
     )
@@ -150,10 +187,22 @@ def delete_upload(image_url: Optional[str]) -> None:
 
     try:
         client = _storage_client()
+
         client.delete_object(
             Bucket=SUPABASE_BUCKET,
             Key=image_name,
         )
-    except (HTTPException, BotoCoreError, ClientError):
-        # Do not break product updates if image deletion fails.
-        pass
+
+    except (HTTPException, BotoCoreError, ClientError) as exc:
+        print(
+            f"SUPABASE STORAGE DELETE ERROR: "
+            f"{type(exc).__name__}: {exc}",
+            flush=True,
+        )
+
+    except Exception as exc:
+        print(
+            f"UNEXPECTED IMAGE DELETE ERROR: "
+            f"{type(exc).__name__}: {exc}",
+            flush=True,
+        )
